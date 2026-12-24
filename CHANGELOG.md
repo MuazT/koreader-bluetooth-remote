@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.0 (2026-12-24)
+
+- New option *Buttons → Remote button closes pop-ups* (off by default). A remote press closes the pop-up on screen instead of running the button's action, as a tap outside it does. Each type can be switched on or off: message pop-ups, dictionary and Wikipedia, footnotes, the top menu, and the highlight menu. Yes/No questions are never answered by the remote. ([#1](https://github.com/MuazT/koreader-bluetooth-remote/issues/1))
+
 ## 1.0.0-beta (2026-12-06)
 
 First public beta.

@@ -8,12 +8,14 @@ button mappings) lives here instead of in the plugin instance.
 
 local DataStorage = require("datastorage")
 local Dispatcher = require("dispatcher")
+local InfoMessage = require("ui/widget/infomessage")
 local LuaSettings = require("luasettings")
 local UIManager = require("ui/uimanager")
 local logger = require("logger")
 
 local Bluez = require("btr_bluez")
 local Input = require("btr_input")
+local Popup = require("btr_popup")
 local PressDetector = require("btr_press")
 local Shell = require("btr_shell")
 local Stack = require("btr_stack")
@@ -117,6 +119,51 @@ function Service:setDoubleWindow(v)
     self.settings:saveSetting("double_window", v)
     self.detector.double_window = v
     self:flush()
+end
+
+-- Off by default (issue #1).
+function Service:isDismissPopups() return self.settings:isTrue("dismiss_popups") end
+function Service:toggleDismissPopups()
+    self.settings:saveSetting("dismiss_popups", not self:isDismissPopups())
+    self:flush()
+end
+
+-- Which pop-up kinds are closed (see btr_popup.lua Popup.KINDS). Missing = kind's default.
+function Service:isDismissKind(id)
+    local kinds = self.settings:readSetting("dismiss_kinds") or {}
+    if kinds[id] ~= nil then return kinds[id] == true end
+    for _, k in ipairs(Popup.KINDS) do
+        if k.id == id then return k.default end
+    end
+    return false
+end
+
+function Service:toggleDismissKind(id)
+    local kinds = self.settings:readSetting("dismiss_kinds") or {}
+    kinds[id] = not self:isDismissKind(id)
+    self.settings:saveSetting("dismiss_kinds", kinds)
+    self:flush()
+end
+
+-- KOReader classes are required lazily and only once.
+function Service:_popupMatchers()
+    if not self._popup_matchers then
+        local function opt(path)
+            local ok, mod = pcall(require, path)
+            return ok and mod or nil
+        end
+        self._popup_matchers = Popup.makeMatchers({
+            InfoMessage = InfoMessage,
+            DictQuickLookup = opt("ui/widget/dictquicklookup"),
+            FootnoteWidget = opt("ui/widget/footnotewidget"),
+            TouchMenu = opt("ui/widget/touchmenu"),
+        }, function()
+            local ReaderUI = package.loaded["apps/reader/readerui"]
+            local ui = ReaderUI and ReaderUI.instance
+            return ui and ui.highlight and ui.highlight.highlight_dialog
+        end)
+    end
+    return self._popup_matchers
 end
 
 function Service:isAutoResume() return self.settings:nilOrTrue("auto_resume") end
@@ -347,6 +394,21 @@ function Service:_onKey(code, value, t)
             UIManager:nextTick(function() cb(code) end)
         end
         return
+    end
+    -- Issue #1: a press while a pop-up is open closes it, like a tap outside it
+    -- (or a hardware key) does in KOReader. Checked on press, so the pop-up closes
+    -- instantly and the press can't also count towards a long/double press.
+    if value == 1 and self:isDismissPopups() then
+        local popup, matcher = Popup.find(UIManager._window_stack, self:_popupMatchers(),
+            function(id) return self:isDismissKind(id) end)
+        if popup then
+            local consumed, err = Popup.close(popup, matcher)
+            self:log("button", Input.keyName(code), "closed a pop-up:", matcher.id, err and ("error " .. tostring(err)) or "")
+            if consumed then
+                self.swallow_release = code
+                return
+            end
+        end
     end
     if value == 0 and self.swallow_release == code then
         self.swallow_release = nil

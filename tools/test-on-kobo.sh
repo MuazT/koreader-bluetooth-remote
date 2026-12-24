@@ -22,6 +22,7 @@ end
 print("syntax check:", bad == 0 and "all OK" or (bad .. " file(s) with errors"))
 package.preload["btr_press"] = function() return assert(loadstring(files["btr_press.lua"], "=btr_press.lua"))() end
 package.preload["btr_bluez"] = function() return assert(loadstring(files["btr_bluez.lua"], "=btr_bluez.lua"))() end
+package.preload["btr_popup"] = function() return assert(loadstring(files["btr_popup.lua"], "=btr_popup.lua"))() end
 assert(loadstring(files["spec/run_tests.lua"], "=run_tests.lua"))()
 EOF
 }

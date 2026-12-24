@@ -172,6 +172,24 @@ Holding it sends no autorepeat. Each press produces exactly one down/up pair.
 
 Timestamps come from the kernel event (`CLOCK_REALTIME`), so polling latency doesn't affect how long a hold measures. `tick()` uses `time.realtime()` from the same clock.
 
+### Closing pop-ups (optional, off by default)
+
+KOReader closes many pop-ups on a hardware key press or a tap outside them. The remote is read exclusively, so that never happens on its own. With *Remote button closes pop-ups* enabled, `Service:_onKey` checks **on press**, after learn mode and before the press detector.
+
+`Popup.find(UIManager._window_stack, matchers, enabled)` looks at the **topmost real window** only, skipping invisible widgets and toasts. It closes that window if it matches an enabled kind:
+
+| Kind (`dismiss_kinds` key) | Recognized by | Closed with (same as a tap outside / a key) |
+|---|---|---|
+| `info`: message pop-ups | `InfoMessage` (or subclass) with `dismissable ~= false` | `onAnyKeyPressed()`; a `readonly` message lets the press through |
+| `dict`: dictionary and Wikipedia | `DictQuickLookup` | `onClose()`, which clears the selection |
+| `footnote`: footnotes | `FootnoteWidget` | `onClose()` |
+| `menu`: top menu | a container window whose `[1]` is a `TouchMenu` | `TouchMenu:closeMenu()` |
+| `highlight`: highlight menu | the `ButtonDialog` that is `ReaderUI.instance.highlight.highlight_dialog` (no other button dialog) | `onClose()`, which runs `tap_close_callback` and clears the selection |
+
+Anything else on top is left alone, including Yes/No `ConfirmBox`, `MultiConfirmBox`, other `ButtonDialog`s, viewers, and lists. Kinds are matched by class, not by "anything closable", so a pop-up type added in a future KOReader version isn't closed by surprise. If a close function throws, the error is logged and the press is processed normally.
+
+Checking on press, not after short/long/double is decided, closes the pop-up instantly, and the press can't also count towards a long or double press.
+
 ## 6. Actions
 
 Mappings use KOReader's **Dispatcher**, the same system as gestures and profiles:
@@ -241,6 +259,7 @@ If the driver stack is loaded and the adapter is already powered (for example af
 | `btr_bluez.lua` | **no** | D-Bus command builders, output parsers, address helpers |
 | `btr_input.lua` | ffi, lfs | Finding uhid input nodes, exclusive non-blocking evdev reader, key names |
 | `btr_press.lua` | **no** | Short / long / double press state machine |
+| `btr_popup.lua` | **no** | Pop-up kinds, matching, and closing for *Remote button closes pop-ups* (KOReader classes passed in) |
 | `btr_shell.lua` | logger, UIManager | Sync `run()` and background `runAsync()` |
 | `icons/bluetooth.svg` | n/a | Icon for SimpleUI's quick-settings bar |
 
@@ -278,6 +297,8 @@ return {
     ["long_time"] = 0.8,        -- seconds
     ["double_window"] = 0.35,   -- seconds
     ["auto_resume"] = true,
+    ["dismiss_popups"] = false, -- "Remote button closes pop-ups" (off by default)
+    ["dismiss_kinds"] = { ["menu"] = false }, -- per kind; missing = on
 }
 ```
 
@@ -317,6 +338,10 @@ On the device, check the generated scripts with `sh -n` (busybox ash). The cold-
 - [ ] Restart KOReader with Bluetooth on → the remote keeps working
 - [ ] USB mass storage works after Bluetooth was used (no busy onboard partition)
 - [ ] SimpleUI button toggles and dims correctly
+- [ ] *Remote button closes pop-ups* ON: a press closes each kind (message, dictionary, Wikipedia, footnote, top menu, highlight menu) and does not turn the page; the next press turns the page
+- [ ] A kind switched off in the submenu is not closed
+- [ ] Same setting: a Yes/No box (e.g. *Forget device*) is NOT closed by the remote
+- [ ] Setting OFF: behaviour unchanged
 
 ## 12. Design decisions
 

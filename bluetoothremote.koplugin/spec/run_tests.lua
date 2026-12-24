@@ -1,4 +1,4 @@
--- Unit tests for the pure modules (btr_press, btr_bluez).
+-- Unit tests for the pure modules (btr_press, btr_bluez, btr_popup).
 -- Run with:  luajit spec/run_tests.lua   (from the plugin folder)
 package.path = "./?.lua;" .. package.path
 
@@ -285,6 +285,132 @@ test("addressMatchesUniq (reversed on this kernel)", function()
     eq(Bluez.addressMatchesUniq("13:17:20:00:D9:88", "13:17:20:00:d9:88"), true)
     eq(Bluez.addressMatchesUniq("13:17:20:00:D9:88", "88:D9:00:20:17:14"), false)
     eq(Bluez.addressMatchesUniq("13:17:20:00:D9:88", ""), false)
+end)
+
+-- Pop-up dismissal (issue #1) ----------------------------------------------------
+
+local Popup = require("btr_popup")
+
+-- Minimal copy of KOReader's Widget:extend / new metatable scheme.
+local Widget = {}
+function Widget:extend(o) o = o or {}; setmetatable(o, self); self.__index = self; return o end
+function Widget:new(o) return self:extend(o) end
+
+local InfoMessage = Widget:extend{ dismissable = true }
+function InfoMessage:onAnyKeyPressed()
+    self.closed = true
+    if self.readonly ~= true then return true end
+end
+local DictQuickLookup = Widget:extend{}
+function DictQuickLookup:onClose() self.closed = true return true end
+local FootnoteWidget = Widget:extend{}
+function FootnoteWidget:onClose() self.closed = true return true end
+local TouchMenu = Widget:extend{}
+function TouchMenu:closeMenu() self.closed = true end
+local ButtonDialog = Widget:extend{}
+function ButtonDialog:onClose() self.closed = true return true end
+local ConfirmBox = Widget:extend{}
+local SubInfo = InfoMessage:extend{}
+
+local current_highlight_dialog
+local M = Popup.makeMatchers({
+    InfoMessage = InfoMessage, DictQuickLookup = DictQuickLookup,
+    FootnoteWidget = FootnoteWidget, TouchMenu = TouchMenu,
+}, function() return current_highlight_dialog end)
+local ALL = { info = true, dict = true, footnote = true, menu = true, highlight = true }
+
+local function stack(...)
+    local s = {}
+    for i, w in ipairs({ ... }) do s[i] = { widget = w } end
+    return s
+end
+local function kindOf(st, enabled)
+    local w, m = Popup.find(st, M, enabled or ALL)
+    return w, m and m.id
+end
+
+test("popup: info message on top", function()
+    local msg = InfoMessage:new{}
+    local w, id = kindOf(stack(Widget:new{}, msg))
+    eq(w, msg); eq(id, "info")
+end)
+
+test("popup: subclass of InfoMessage counts", function()
+    local msg = SubInfo:new{}
+    eq(kindOf(stack(Widget:new{}, msg)), msg)
+end)
+
+test("popup: dictionary, footnote", function()
+    local d, f = DictQuickLookup:new{}, FootnoteWidget:new{}
+    local _, id1 = kindOf(stack(Widget:new{}, d)); eq(id1, "dict")
+    local _, id2 = kindOf(stack(Widget:new{}, f)); eq(id2, "footnote")
+end)
+
+test("popup: top menu inside its container", function()
+    local menu = TouchMenu:new{}
+    local container = Widget:new{ [1] = menu }
+    local w, id = kindOf(stack(Widget:new{}, container))
+    eq(w, container); eq(id, "menu")
+    local m; w, m = Popup.find(stack(container), M, ALL)
+    eq(Popup.close(w, m), true); eq(menu.closed, true)
+end)
+
+test("popup: only the reader's own highlight menu", function()
+    local hd, other = ButtonDialog:new{}, ButtonDialog:new{}
+    current_highlight_dialog = hd
+    local _, id = kindOf(stack(Widget:new{}, hd)); eq(id, "highlight")
+    eq(kindOf(stack(Widget:new{}, other)), nil)
+    current_highlight_dialog = nil
+    eq(kindOf(stack(Widget:new{}, hd)), nil)
+end)
+
+test("popup: ConfirmBox on top is never closed", function()
+    eq(kindOf(stack(Widget:new{}, InfoMessage:new{}, ConfirmBox:new{})), nil)
+end)
+
+test("popup: plain reader on top -> nothing", function()
+    eq(kindOf(stack(Widget:new{})), nil)
+end)
+
+test("popup: non-dismissable InfoMessage is skipped", function()
+    eq(kindOf(stack(Widget:new{}, InfoMessage:new{ dismissable = false })), nil)
+end)
+
+test("popup: disabled kind is not closed", function()
+    local d = DictQuickLookup:new{}
+    eq(kindOf(stack(Widget:new{}, d), { info = true }), nil)
+    eq(kindOf(stack(Widget:new{}, d), function(id) return id == "dict" end), d)
+end)
+
+test("popup: toasts and invisible widgets are looked through", function()
+    local msg = InfoMessage:new{}
+    local toast = Widget:new{ toast = true }
+    local invisible = InfoMessage:new{ invisible = true }
+    eq(kindOf(stack(Widget:new{}, msg, invisible, toast)), msg)
+end)
+
+test("popup: empty/nil stack", function()
+    eq(Popup.find({}, M, ALL), nil)
+    eq(Popup.find(nil, M, ALL), nil)
+end)
+
+test("popup: close consumes press, readonly lets it through", function()
+    local a = InfoMessage:new{}
+    local _, m = Popup.find(stack(a), M, ALL)
+    eq(Popup.close(a, m), true); eq(a.closed, true)
+    local b = InfoMessage:new{ readonly = true }
+    eq(Popup.close(b, m), false); eq(b.closed, true)
+end)
+
+test("popup: a failing close is reported, not raised", function()
+    local broken = { id = "x", close = function() error("boom") end }
+    local consumed, err = Popup.close({}, broken)
+    eq(consumed, false); eq(err ~= nil, true)
+end)
+
+test("popup: missing KOReader class never matches", function()
+    local m2 = Popup.makeMatchers({ InfoMessage = InfoMessage }, nil)
+    eq(Popup.find(stack(DictQuickLookup:new{}), m2, ALL), nil)
 end)
 
 print(string.format("%d passed, %d failed", passed, failed))

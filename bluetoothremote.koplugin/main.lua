@@ -413,6 +413,11 @@ function BluetoothRemote:getButtonsMenu()
     end
     items[#items].separator = true
     table.insert(items, {
+        text = _("Remote button closes pop-ups"),
+        checked_func = function() return Service:isDismissPopups() end,
+        sub_item_table_func = function() return self:getPopupsMenu() end,
+    })
+    table.insert(items, {
         text_func = function()
             return T(_("Long-press time: %1 s"), string.format("%.2f", Service:getLongTime()))
         end,
@@ -452,6 +457,37 @@ function BluetoothRemote:getButtonsMenu()
             })
         end,
     })
+    return items
+end
+
+local POPUP_KIND_TITLES = {
+    info = _("Message pop-ups"),
+    dict = _("Dictionary and Wikipedia"),
+    footnote = _("Footnotes"),
+    menu = _("Top menu"),
+    highlight = _("Highlight menu"),
+}
+
+function BluetoothRemote:getPopupsMenu()
+    local Popup = require("btr_popup")
+    local items = {
+        {
+            text = _("Enabled"),
+            help_text = _("When one of the pop-ups below is on screen, a remote press closes it (like tapping outside it) instead of running the button's action. Yes/No questions are never answered by the remote."),
+            checked_func = function() return Service:isDismissPopups() end,
+            callback = function() Service:toggleDismissPopups() end,
+            separator = true,
+        },
+    }
+    for __, kind in ipairs(Popup.KINDS) do
+        local id = kind.id
+        table.insert(items, {
+            text = POPUP_KIND_TITLES[id] or id,
+            enabled_func = function() return Service:isDismissPopups() end,
+            checked_func = function() return Service:isDismissKind(id) end,
+            callback = function() Service:toggleDismissKind(id) end,
+        })
+    end
     return items
 end
 

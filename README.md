@@ -2,7 +2,7 @@
 
 A KOReader plugin that adds **Bluetooth on/off**, **pairing**, and **button mapping** for page-turner remotes on MediaTek-based Kobo e-readers. **Wi-Fi is not needed.**
 
-> **Status: beta.** The Bluetooth driver/D-Bus side and the remote's key events were tested on a Kobo Clara BW (KOReader v2026.07.1). The full plugin is still waiting for real-world testing on other devices. Please [open an issue](../../issues) with your results, good or bad.
+> **Tested on** a Kobo Clara BW with Kobo firmware **4.46.23852** and KOReader **2026.07.2**. Community-confirmed on a Libra Colour (firmware 4.46.23852). Please [open an issue](../../issues) with your results on other devices, good or bad.
 
 ## Features
 
@@ -20,10 +20,19 @@ A KOReader plugin that adds **Bluetooth on/off**, **pairing**, and **button mapp
 
 | Device | Codename | Status |
 |---|---|---|
-| Kobo Clara BW | `spaBW` | Beta: drivers, D-Bus, and remote input tested |
+| Kobo Clara BW | `spaBW` | Tested (firmware 4.46.23852, KOReader 2026.07.2) |
 | Kobo Clara Colour | `spaColour` | Should work (same platform), untested |
-| Kobo Libra Colour | `monza` | Should work (same platform), untested |
+| Kobo Libra Colour | `monza` | Community-confirmed (firmware 4.46.23852) |
 | Kobo Elipsa 2E | `condor` | Should work (same platform), untested |
+
+### Firmware
+
+Only **stable** Kobo firmware releases are supported. Beta firmware can change between builds, so it's not a reliable base to work on.
+
+- Latest tested: **Kobo firmware 4.46.23852** with **KOReader 2026.07.2**.
+- The **Kobo firmware 6 beta** doesn't include the Bluetooth service this plugin needs (`com.kobo.mtk.bluedroid`) and is **not supported**. Support will be looked at once firmware 6 is released as stable.
+
+### Other Kobos
 
 Older Kobos with a Freescale/NXP i.MX chip (Clara 2E, Libra 2, …) use a different Bluetooth stack and are **not** supported. The plugin stays hidden on those devices.
 
@@ -78,7 +87,7 @@ Tapping the button turns Bluetooth on or off, and the icon is dimmed while Bluet
 | **Bluetooth: \<status\>** | Turns Bluetooth on/off. Shows *Off*, *On, waiting for …*, or *On, … connected*. |
 | **Connect remote now** | Asks the saved remote to connect. Most remotes also reconnect by themselves when you press a button. |
 | **Devices** | Your saved remote, *Scan for new devices*, and paired devices (each with *Use as my remote / Connect / Disconnect / Forget*). |
-| **Buttons** | *Learn a new button…*, the list of learned buttons, *Long-press time*, *Double-press window*. |
+| **Buttons** | *Learn a new button…*, the list of learned buttons, *Remote button closes pop-ups*, *Long-press time*, *Double-press window*. |
 | **Turn Bluetooth back on after sleep** | On by default. Bluetooth is always turned off before sleep. This option turns it back on at wake. |
 | **Diagnostics** | *Status details* (drivers, input devices, saved remote, last button) and *Recent log*. |
 
@@ -86,12 +95,14 @@ Tapping the button turns Bluetooth on or off, and the icon is dimmed while Bluet
 
 | Problem | What to try |
 |---|---|
+| Log shows `ServiceUnknown` … `com.kobo.mtk.bluedroid was not provided by any .service files` | Your Kobo firmware doesn't include the Bluetooth service, most likely the firmware 6 beta. See [Firmware](#firmware) and use the latest stable firmware. |
 | "Could not turn Bluetooth on" | Open *Diagnostics → Recent log*. If a driver step failed, reboot the Kobo and try again with Wi-Fi off. |
 | Status stays "On, waiting for …" | Press a button on the remote to wake it, or use *Connect remote now*. Check *Diagnostics → Status details*: the remote should appear under "Bluetooth input devices". |
 | Remote not found when scanning | Put it in pairing mode (often: hold the button until the LED blinks fast). If it's already paired to another device (phone), unpair it there first. |
 | "Learn a new button" says not connected | The remote must be connected first (status shows *connected*). |
 | Button does nothing in a book | Check *Buttons → (your button)*: the short-press action must not be *nothing*. Actions only run when no menu or dialog is open. |
 | Single press feels slow | Remove the double-press action, or shorten the double-press window. |
+| A pop-up blocks the remote | Turn on *Buttons → Remote button closes pop-ups → Enabled*. A press then closes message pop-ups, dictionary/Wikipedia, footnotes, the top menu, and the highlight menu, as a tap outside them does. Each type can be switched off. Yes/No questions are never answered by the remote. |
 
 To report a bug, include the text from *Diagnostics → Status details* and *Recent log*, plus your Kobo model and KOReader version.
 
